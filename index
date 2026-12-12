@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>교실 감염병 확산 시뮬레이터</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      user-select: none;
+    }
+
+    /* 교실 TV 가독성을 위한 커스텀 레인지 슬라이더 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 14px;
+      background: #cbd5e1;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #2563eb;
+      border: 4px solid #ffffff;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #2563eb;
+      border: 4px solid #ffffff;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+
+    /* 캔버스 반응형 컨테이너 */
+    .canvas-box {
+      position: relative;
+      width: 100%;
+      height: 300px;
+    }
+    @media (min-width: 1280px) {
+      .canvas-box {
+        height: 340px;
+      }
+    }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      height: 200px;
+    }
+    @media (min-width: 1280px) {
+      .chart-box {
+        height: 220px;
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col p-3 md:p-5 lg:p-6">
+
+  <!-- 상단 헤더 및 컨트롤 바 -->
+  <header class="bg-white rounded-3xl shadow-md border border-slate-200 p-4 md:p-6 mb-4 md:mb-6">
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-blue-600 text-white text-2xl font-black shadow-sm">
+            🏥
+          </span>
+          <h1 class="text-2xl md:text-3xl lg:text-4xl font-black tracking-tight text-slate-900">
+            교실 감염병 확산 시뮬레이터 <span class="text-blue-600 text-xl md:text-2xl font-bold">(학생 30명 기준)</span>
+          </h1>
+        </div>
+        <p class="text-base md:text-lg text-slate-600 mt-1 font-medium">
+          예방 수칙을 지켰을 때와 지키지 않았을 때, 우리 반 친구들의 감염 속도를 나란히 비교해 봅시다.
+        </p>
+      </div>
+
+      <!-- 재생 / 일시정지 / 초기화 버튼 & 경과 일수 -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="bg-slate-900 text-white px-5 py-3 rounded-2xl flex items-center gap-3 shadow-sm">
+          <span class="text-base md:text-lg font-bold text-slate-300">경과 시간</span>
+          <span id="dayCounter" class="text-2xl md:text-3xl font-black text-amber-400 tabular-nums">0일째</span>
+        </div>
+
+        <button id="toggleBtn" type="button"
+          class="px-6 py-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-lg md:text-xl shadow-md transition flex items-center gap-2">
+          <span id="toggleIcon">⏸️</span>
+          <span id="toggleText">일시정지</span>
+        </button>
+
+        <button id="resetBtn" type="button"
+          class="px-6 py-3.5 rounded-2xl bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-800 font-extrabold text-lg md:text-xl transition flex items-center gap-2">
+          <span>🔄</span>
+          <span>처음부터 다시</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 슬라이더 조절 영역 -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mt-5 pt-5 border-t border-slate-200">
+      <!-- 1. 접촉 횟수 (이동/활동량) -->
+      <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200">
+        <div class="flex justify-between items-center mb-2">
+          <label for="contactSlider" class="text-lg md:text-xl font-extrabold text-slate-800 flex items-center gap-2">
+            <span>🏃</span> 접촉 횟수 (활동량)
+          </label>
+          <span id="contactLabel" class="px-3 py-1 rounded-xl bg-amber-100 text-amber-900 font-black text-lg md:text-xl">
+            보통 (3단계)
+          </span>
+        </div>
+        <input id="contactSlider" type="range" min="1" max="5" step="1" value="3" />
+        <div class="flex justify-between text-sm md:text-base font-bold text-slate-500 mt-1.5">
+          <span>적음 (자리착석)</span>
+          <span>보통</span>
+          <span>많음 (활발함)</span>
+        </div>
+      </div>
+
+      <!-- 2. 마스크 착용률 (예방 교실 적용) -->
+      <div class="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-200">
+        <div class="flex justify-between items-center mb-2">
+          <label for="maskSlider" class="text-lg md:text-xl font-extrabold text-emerald-950 flex items-center gap-2">
+            <span>😷</span> 마스크 착용률
+          </label>
+          <span id="maskLabel" class="px-3 py-1 rounded-xl bg-emerald-600 text-white font-black text-lg md:text-xl tabular-nums">
+            80% (24명)
+          </span>
+        </div>
+        <input id="maskSlider" type="range" min="0" max="100" step="10" value="80" />
+        <div class="flex justify-between text-sm md:text-base font-bold text-emerald-800/80 mt-1.5">
+          <span>0% (미착용)</span>
+          <span>50%</span>
+          <span>100% (전원)</span>
+        </div>
+      </div>
+
+      <!-- 3. 손 씻기 비율 (예방 교실 적용) -->
+      <div class="bg-sky-50/70 rounded-2xl p-4 border border-sky-200">
+        <div class="flex justify-between items-center mb-2">
+          <label for="washSlider" class="text-lg md:text-xl font-extrabold text-sky-950 flex items-center gap-2">
+            <span>🧼</span> 손 씻기 비율
+          </label>
+          <span id="washLabel" class="px-3 py-1 rounded-xl bg-sky-600 text-white font-black text-lg md:text-xl tabular-nums">
+            80% (24명)
+          </span>
+        </div>
+        <input id="washSlider" type="range" min="0" max="100" step="10" value="80" />
+        <div class="flex justify-between text-sm md:text-base font-bold text-sky-800/80 mt-1.5">
+          <span>0% (안 씻음)</span>
+          <span>50%</span>
+          <span>100% (철저함)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 범례 (상태 안내) -->
+    <div class="flex flex-wrap items-center justify-center gap-4 md:gap-8 mt-4 pt-3 border-t border-slate-100 text-base md:text-lg font-extrabold">
+      <div class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-full bg-blue-500 inline-block shadow-sm"></span>
+        <span>건강한 학생 (미감염)</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-full bg-rose-500 inline-block shadow-sm animate-pulse"></span>
+        <span>감염된 학생 (전파 가능)</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-5 h-5 rounded-full bg-emerald-500 inline-block shadow-sm"></span>
+        <span>회복된 학생 (면역 획득)</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-6 h-6 rounded-full border-4 border-sky-400 bg-white inline-block"></span>
+        <span>하늘색 테두리 = 마스크·손씻기 실천 학생</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 비교 영역: 왼쪽(예방 수칙 OFF) vs 오른쪽(예방 수칙 ON) -->
+  <main class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 flex-1">
+
+    <!-- [비교 A] 예방 수칙 껐을 때 (OFF) -->
+    <section class="bg-white rounded-3xl shadow-md border-2 border-rose-200 p-4 md:p-6 flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200">
+        <div class="flex items-center gap-2.5">
+          <span class="px-3.5 py-1.5 rounded-xl bg-rose-600 text-white font-black text-base md:text-lg">
+            예방 수칙 OFF
+          </span>
+          <h2 class="text-xl md:text-2xl font-black text-slate-900">
+            마스크·손 씻기 안 했을 때
+          </h2>
+        </div>
+        <span class="text-sm md:text-base font-bold text-rose-600 bg-rose-50 px-3 py-1 rounded-xl">
+          마스크 0% · 손 씻기 0%
+        </span>
+      </div>
+
+      <!-- 실시간 상태 숫자 카드 -->
+      <div class="grid grid-cols-3 gap-2.5 mb-3 text-center">
+        <div class="bg-blue-50 rounded-2xl p-2.5 border border-blue-100">
+          <div class="text-sm md:text-base font-bold text-blue-800">건강함</div>
+          <div id="offHealthy" class="text-2xl md:text-3xl font-black text-blue-600 tabular-nums">29명</div>
+        </div>
+        <div class="bg-rose-50 rounded-2xl p-2.5 border border-rose-200">
+          <div class="text-sm md:text-base font-bold text-rose-800">감염 중</div>
+          <div id="offInfected" class="text-2xl md:text-3xl font-black text-rose-600 tabular-nums">1명</div>
+        </div>
+        <div class="bg-emerald-50 rounded-2xl p-2.5 border border-emerald-100">
+          <div class="text-sm md:text-base font-bold text-emerald-800">회복 완료</div>
+          <div id="offRecovered" class="text-2xl md:text-3xl font-black text-emerald-600 tabular-nums">0명</div>
+        </div>
+      </div>
+
+      <!-- 교실 시뮬레이션 캔버스 -->
+      <div class="canvas-box rounded-2xl overflow-hidden border-2 border-slate-200 bg-slate-50 mb-4">
+        <canvas id="canvasOff"></canvas>
+      </div>
+
+      <!-- 날짜별 감염·회복 그래프 -->
+      <div class="mt-auto">
+        <div class="flex items-center justify-between mb-1.5">
+          <h3 class="text-base md:text-lg font-extrabold text-slate-700">📈 날짜별 감염 · 회복 추이 그래프</h3>
+          <span id="offPeakText" class="text-sm md:text-base font-bold text-rose-600">최대 동시 감염: 1명</span>
+        </div>
+        <div class="chart-box rounded-2xl overflow-hidden border border-slate-200 bg-white">
+          <canvas id="chartOff"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- [비교 B] 예방 수칙 켰을 때 (ON) -->
+    <section class="bg-white rounded-3xl shadow-md border-2 border-emerald-300 p-4 md:p-6 flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200">
+        <div class="flex items-center gap-2.5">
+          <span class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white font-black text-base md:text-lg">
+            예방 수칙 ON
+          </span>
+          <h2 class="text-xl md:text-2xl font-black text-slate-900">
+            마스크·손 씻기 실천했을 때
+          </h2>
+        </div>
+        <span id="onRuleBadge" class="text-sm md:text-base font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-xl">
+          마스크 80% · 손 씻기 80%
+        </span>
+      </div>
+
+      <!-- 실시간 상태 숫자 카드 -->
+      <div class="grid grid-cols-3 gap-2.5 mb-3 text-center">
+        <div class="bg-blue-50 rounded-2xl p-2.5 border border-blue-100">
+          <div class="text-sm md:text-base font-bold text-blue-800">건강함</div>
+          <div id="onHealthy" class="text-2xl md:text-3xl font-black text-blue-600 tabular-nums">29명</div>
+        </div>
+        <div class="bg-rose-50 rounded-2xl p-2.5 border border-rose-200">
+          <div class="text-sm md:text-base font-bold text-rose-800">감염 중</div>
+          <div id="onInfected" class="text-2xl md:text-3xl font-black text-rose-600 tabular-nums">1명</div>
+        </div>
+        <div class="bg-emerald-50 rounded-2xl p-2.5 border border-emerald-100">
+          <div class="text-sm md:text-base font-bold text-emerald-800">회복 완료</div>
+          <div id="onRecovered" class="text-2xl md:text-3xl font-black text-emerald-600 tabular-nums">0명</div>
+        </div>
+      </div>
+
+      <!-- 교실 시뮬레이션 캔버스 -->
+      <div class="canvas-box rounded-2xl overflow-hidden border-2 border-slate-200 bg-slate-50 mb-4">
+        <canvas id="canvasOn"></canvas>
+      </div>
+
+      <!-- 날짜별 감염·회복 그래프 -->
+      <div class="mt-auto">
+        <div class="flex items-center justify-between mb-1.5">
+          <h3 class="text-base md:text-lg font-extrabold text-slate-700">📈 날짜별 감염 · 회복 추이 그래프</h3>
+          <span id="onPeakText" class="text-sm md:text-base font-bold text-emerald-700">최대 동시 감염: 1명</span>
+        </div>
+        <div class="chart-box rounded-2xl overflow-hidden border border-slate-200 bg-white">
+          <canvas id="chartOn"></canvas>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * 교실 감염병 확산 시뮬레이터 (학생 30명 기준)
+     * - 예방 수칙 OFF 교실과 예방 수칙 ON 교실을 동일한 초기 조건으로 시뮬레이션하여 비교
+     */
+
+    // 상태 상수 정의
+    const STATE = {
+      HEALTHY: 0,   // 건강한 학생 (미감염)
+      INFECTED: 1,  // 감염된 학생 (전파 가능)
+      RECOVERED: 2  // 회복된 학생 (면역 획득)
+    };
+
+    const TOTAL_STUDENTS = 30;
+    const FRAMES_PER_DAY = 36;        // 1일 경과에 해당하는 프레임 수 (약 0.6초 = 1일)
+    const RECOVERY_DAYS = 8;          // 감염 후 회복까지 걸리는 일수
+    const MAX_DAYS = 45;              // 그래프 X축 최대 표시 일수
+
+    // DOM 요소 참조
+    const contactSlider = document.getElementById('contactSlider');
+    const maskSlider = document.getElementById('maskSlider');
+    const washSlider = document.getElementById('washSlider');
+
+    const contactLabel = document.getElementById('contactLabel');
+    const maskLabel = document.getElementById('maskLabel');
+    const washLabel = document.getElementById('washLabel');
+    const onRuleBadge = document.getElementById('onRuleBadge');
+
+    const dayCounter = document.getElementById('dayCounter');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const toggleIcon = document.getElementById('toggleIcon');
+    const toggleText = document.getElementById('toggleText');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // 숫자 표시 엘리먼트
+    const uiStats = {
+      off: {
+        healthy: document.getElementById('offHealthy'),
+        infected: document.getElementById('offInfected'),
+        recovered: document.getElementById('offRecovered'),
+        peak: document.getElementById('offPeakText')
+      },
+      on: {
+        healthy: document.getElementById('onHealthy'),
+        infected: document.getElementById('onInfected'),
+        recovered: document.getElementById('onRecovered'),
+        peak: document.getElementById('onPeakText')
+      }
+    };
+
+    // 캔버스 및 컨텍스트
+    const canvasOff = document.getElementById('canvasOff');
+    const ctxOff = canvasOff.getContext('2d');
+    const canvasOn = document.getElementById('canvasOn');
+    const ctxOn = canvasOn.getContext('2d');
+
+    const chartOff = document.getElementById('chartOff');
+    const chartCtxOff = chartOff.getContext('2d');
+    const chartOn = document.getElementById('chartOn');
+    const chartCtxOn = chartOn.getContext('2d');
+
+    // 시뮬레이션 전역 상태
+    let isRunning = true;
+    let frameCount = 0;
+    let currentDay = 0;
+    let animationId = null;
+
+    // 두 교실의 시뮬레이션 객체
+    let simOff = null;
+    let simOn = null;
+
+    // 접촉 횟수 단계별 설명 및 속도/반경 설정
+    const CONTACT_CONFIG = {
+      1: { name: '매우 적음 (1단계)', speed: 0.55, radius: 13 },
+      2: { name: '적음 (2단계)', speed: 0.95, radius: 15 },
+      3: { name: '보통 (3단계)', speed: 1.45, radius: 17 },
+      4: { name: '많음 (4단계)', speed: 2.05, radius: 19 },
+      5: { name: '매우 많음 (5단계)', speed: 2.75, radius: 22 }
+    };
+
+    /**
+     * 고해상도(Retina) 대응 캔버스 크기 조정 함수
+     */
+    function resizeAllCanvases() {
+      const canvases = [canvasOff, canvasOn, chartOff, chartOn];
+      const dpr = window.devicePixelRatio || 1;
+
+      canvases.forEach(canvas => {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      });
+
+      if (simOff && simOn) {
+        drawClassroom(ctxOff, canvasOff, simOff);
+        drawClassroom(ctxOn, canvasOn, simOn);
+        drawChart(chartCtxOff, chartOff, simOff.history);
+        drawChart(chartCtxOn, chartOn, simOn.history);
+      }
+    }
+
+    /**
+     * 초기 30명 학생 배치 생성 (두 교실이 동일한 초기 위치/방향으로 시작하도록 시드 데이터 생성)
+     */
+    function createInitialStudents(width, height) {
+      const students = [];
+      const padding = 28;
+      const cols = 6;
+      const rows = 5;
+      const cellW = (width - padding * 2) / cols;
+      const cellH = (height - padding * 2 - 24) / rows; // 상단 칠판 영역 24px 확보
+
+      for (let i = 0; i < TOTAL_STUDENTS; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        // 책상 위치 근처에서 약간 무작위 오프셋으로 시작
+        const x = padding + cellW * (col + 0.5) + (Math.random() - 0.5) * 18;
+        const y = 32 + padding * 0.5 + cellH * (row + 0.5) + (Math.random() - 0.5) * 14;
+        const angle = Math.random() * Math.PI * 2;
+
+        students.push({
+          id: i,
+          x,
+          y,
+          vx: Math.cos(angle),
+          vy: Math.sin(angle),
+          state: i === 14 ? STATE.INFECTED : STATE.HEALTHY, // 교실 중앙 15번째 학생이 최초 감염자
+          infectedDays: 0,
+          hasMask: false,
+          washesHands: false,
+          contactCooldown: 0
+        });
+      }
+      return students;
+    }
+
+    /**
+     * 슬라이더 값에 맞춰 예방 수칙(마스크, 손 씻기) 적용 비율 업데이트
+     */
+    function applyPreventionRules(sim, maskRate, washRate) {
+      const maskCount = Math.round((maskRate / 100) * TOTAL_STUDENTS);
+      const washCount = Math.round((washRate / 100) * TOTAL_STUDENTS);
+
+      // 학생 ID 순서를 고정된 패턴으로 배분해 슬라이더 조작 시 자연스럽게 반영
+      sim.students.forEach((student, idx) => {
+        // 엇갈린 인덱스로 골고루 분포
+        const maskOrder = (idx * 7) % TOTAL_STUDENTS;
+        const washOrder = (idx * 11 + 3) % TOTAL_STUDENTS;
+        student.hasMask = maskOrder < maskCount;
+        student.washesHands = washOrder < washCount;
+      });
+    }
+
+    /**
+     * 시뮬레이션 전체 초기화
+     */
+    function initSimulation() {
+      frameCount = 0;
+      currentDay = 0;
+      dayCounter.textContent = '0일째';
+
+      const rect = canvasOff.parentElement.getBoundingClientRect();
+      const w = rect.width || 500;
+      const h = rect.height || 320;
+
+      const baseStudents = createInitialStudents(w, h);
+
+      // 깊은 복사로 동일한 초기 위치의 두 교실 생성
+      simOff = {
+        students: JSON.parse(JSON.stringify(baseStudents)),
+        history: [{ day: 0, healthy: 29, infected: 1, recovered: 0 }],
+        peakInfected: 1,
+        isPreventionOn: false
+      };
+
+      simOn = {
+        students: JSON.parse(JSON.stringify(baseStudents)),
+        history: [{ day: 0, healthy: 29, infected: 1, recovered: 0 }],
+        peakInfected: 1,
+        isPreventionOn: true
+      };
+
+      updateControlLabels();
+      updateStatsUI();
+      resizeAllCanvases();
+    }
+
+    /**
+     * 슬라이더 라벨 및 상태 업데이트
+     */
+    function updateControlLabels() {
+      const contactLevel = parseInt(contactSlider.value, 10);
+      const maskRate = parseInt(maskSlider.value, 10);
+      const washRate = parseInt(washSlider.value, 10);
+
+      contactLabel.textContent = CONTACT_CONFIG[contactLevel].name;
+
+      const maskStudents = Math.round((maskRate / 100) * TOTAL_STUDENTS);
+      const washStudents = Math.round((washRate / 100) * TOTAL_STUDENTS);
+
+      maskLabel.textContent = `${maskRate}% (${maskStudents}명)`;
+      washLabel.textContent = `${washRate}% (${washStudents}명)`;
+      onRuleBadge.textContent = `마스크 ${maskRate}% · 손 씻기 ${washRate}%`;
+
+      if (simOff && simOn) {
+        applyPreventionRules(simOff, 0, 0);
+        applyPreventionRules(simOn, maskRate, washRate);
+      }
+    }
+
+    /**
+     * 두 학생 간 접촉 시 전염 확률 계산
+     */
+    function calculateTransmissionProbability(infector, susceptible) {
+      // 기본 접촉 전염 확률 (예방 수칙이 전혀 없을 때 1회 접촉당 약 52%)
+      let prob = 0.52;
+
+      // 1. 마스크 착용 효과 (비말 차단: 감염자 착용 시 전파력 65% 감소, 건강한 학생 착용 시 45% 감소)
+      if (infector.hasMask) prob *= 0.35;
+      if (susceptible.hasMask) prob *= 0.55;
+
+      // 2. 손 씻기 효과 (접촉 매개 전파 차단: 각각 35%씩 감소)
+      if (infector.washesHands) prob *= 0.65;
+      if (susceptible.washesHands) prob *= 0.65;
+
+      return prob;
+    }
+
+    /**
+     * 한 교실의 물리 이동 및 감염 로직 1프레임 업데이트
+     */
+    function stepClassroom(sim, canvas, isNewDay) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+
+      const contactLevel = parseInt(contactSlider.value, 10);
+      const speedMult = CONTACT_CONFIG[contactLevel].speed;
+      const contactRadius = CONTACT_CONFIG[contactLevel].radius;
+
+      const topWall = 34;    // 칠판 아래 경계
+      const bottomWall = height - 14;
+      const leftWall = 14;
+      const rightWall = width - 14;
+
+      const students = sim.students;
+
+      // 1. 학생 이동 및 벽 반사
+      for (let i = 0; i < students.length; i++) {
+        const s = students[i];
+        if (s.contactCooldown > 0) s.contactCooldown--;
+
+        // 가끔 방향을 살짝 바꿔 교실 안을 자연스럽게 돌아다니도록 설정
+        if (Math.random() < 0.03) {
+          const turn = (Math.random() - 0.5) * 0.8;
+          const cos = Math.cos(turn);
+          const sin = Math.sin(turn);
+          const nx = s.vx * cos - s.vy * sin;
+          const ny = s.vx * sin + s.vy * cos;
+          s.vx = nx;
+          s.vy = ny;
+        }
+
+        s.x += s.vx * speedMult;
+        s.y += s.vy * speedMult;
+
+        if (s.x < leftWall) { s.x = leftWall; s.vx = Math.abs(s.vx); }
+        if (s.x > rightWall) { s.x = rightWall; s.vx = -Math.abs(s.vx); }
+        if (s.y < topWall) { s.y = topWall; s.vy = Math.abs(s.vy); }
+        if (s.y > bottomWall) { s.y = bottomWall; s.vy = -Math.abs(s.vy); }
+      }
+
+      // 2. 학생 간 접촉 판정 및 감염 전파
+      for (let i = 0; i < students.length; i++) {
+        for (let j = i + 1; j < students.length; j++) {
+          const a = students[i];
+          const b = students[j];
+
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < contactRadius && dist > 0) {
+            // 가벼운 탄성 충돌 반발
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = (contactRadius - dist) * 0.5;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+
+            // 속도 방향 교환
+            const tempVx = a.vx;
+            const tempVy = a.vy;
+            a.vx = b.vx;
+            a.vy = b.vy;
+            b.vx = tempVx;
+            b.vy = tempVy;
+
+            // 감염 전파 체크 (한 명은 감염자, 한 명은 건강한 학생일 때)
+            if (a.state === STATE.INFECTED && b.state === STATE.HEALTHY && b.contactCooldown === 0) {
+              b.contactCooldown = 18; // 연속 중복 판정 방지
+              if (Math.random() < calculateTransmissionProbability(a, b)) {
+                b.state = STATE.INFECTED;
+                b.infectedDays = 0;
+              }
+            } else if (b.state === STATE.INFECTED && a.state === STATE.HEALTHY && a.contactCooldown === 0) {
+              a.contactCooldown = 18;
+              if (Math.random() < calculateTransmissionProbability(b, a)) {
+                a.state = STATE.INFECTED;
+                a.infectedDays = 0;
+              }
+            }
+          }
+        }
+      }
+
+      // 3. 하루 경과 시 회복 판정 및 통계 기록
+      if (isNewDay) {
+        let healthy = 0;
+        let infected = 0;
+        let recovered = 0;
+
+        students.forEach(s => {
+          if (s.state === STATE.INFECTED) {
+            s.infectedDays += 1;
+            if (s.infectedDays >= RECOVERY_DAYS) {
+              s.state = STATE.RECOVERED;
+            }
+          }
+
+          if (s.state === STATE.HEALTHY) healthy++;
+          else if (s.state === STATE.INFECTED) infected++;
+          else if (s.state === STATE.RECOVERED) recovered++;
+        });
+
+        if (infected > sim.peakInfected) {
+          sim.peakInfected = infected;
+        }
+
+        sim.history.push({
+          day: currentDay,
+          healthy,
+          infected,
+          recovered
+        });
+      }
+    }
+
+    /**
+     * 교실 내부와 30명의 학생(점) 그리기
+     */
+    function drawClassroom(ctx, canvas, sim) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // 교실 바닥 격자 무늬 (은은하게)
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      const gridSize = 36;
+      for (let x = gridSize; x < width; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 26);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = 26 + gridSize; y < height; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+
+      // 교실 앞쪽 칠판 표시
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(width * 0.25, 0, width * 0.5, 22);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 12px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('교실 칠판 (앞)', width * 0.5, 11);
+
+      const contactLevel = parseInt(contactSlider.value, 10);
+      const contactRadius = CONTACT_CONFIG[contactLevel].radius;
+
+      // 학생 점 그리기
+      sim.students.forEach(s => {
+        // 감염된 학생 주변 비말/접촉 반경 표시 (은은한 붉은 원)
+        if (s.state === STATE.INFECTED) {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, contactRadius + 4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+          ctx.fill();
+        }
+
+        // 예방 수칙 실천 학생 표시 (하늘색 보호 테두리)
+        if (s.hasMask || s.washesHands) {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 11.5, 0, Math.PI * 2);
+          ctx.strokeStyle = s.hasMask && s.washesHands ? '#0284c7' : '#38bdf8';
+          ctx.lineWidth = s.hasMask && s.washesHands ? 3 : 2;
+          ctx.stroke();
+        }
+
+        // 학생 본체 점
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 8, 0, Math.PI * 2);
+        if (s.state === STATE.HEALTHY) {
+          ctx.fillStyle = '#3b82f6'; // 파랑 (건강)
+        } else if (s.state === STATE.INFECTED) {
+          ctx.fillStyle = '#f43f5e'; // 빨강 (감염)
+        } else {
+          ctx.fillStyle = '#10b981'; // 초록 (회복)
+        }
+        ctx.fill();
+
+        // 점 안쪽 하이라이트
+        ctx.beginPath();
+        ctx.arc(s.x - 2.2, s.y - 2.2, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fill();
+      });
+    }
+
+    /**
+     * 날짜별 감염·회복 인원 누적/선형 그래프 그리기
+     */
+    function drawChart(ctx, canvas, history) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+
+      ctx.clearRect(0, 0, width, height);
+
+      const padLeft = 42;
+      const padRight = 18;
+      const padTop = 18;
+      const padBottom = 30;
+
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      // Y축 가로 보조선 (0명, 15명, 30명)
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 12px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      [0, 15, 30].forEach(val => {
+        const y = padTop + plotH - (val / TOTAL_STUDENTS) * plotH;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(width - padRight, y);
+        ctx.stroke();
+        ctx.fillText(`${val}명`, padLeft - 6, y);
+      });
+
+      // X축 눈금 (0일 ~ 최대 일수)
+      const maxDisplayDay = Math.max(MAX_DAYS, history.length - 1);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let d = 0; d <= maxDisplayDay; d += 10) {
+        const x = padLeft + (d / maxDisplayDay) * plotW;
+        ctx.fillText(`${d}일`, x, padTop + plotH + 8);
+      }
+
+      if (history.length < 1) return;
+
+      // 1. 회복 인원 영역 채우기 (초록색 반투명)
+      ctx.beginPath();
+      ctx.moveTo(padLeft, padTop + plotH);
+      history.forEach((pt, idx) => {
+        const x = padLeft + (pt.day / maxDisplayDay) * plotW;
+        const y = padTop + plotH - (pt.recovered / TOTAL_STUDENTS) * plotH;
+        ctx.lineTo(x, y);
+      });
+      const lastX = padLeft + (history[history.length - 1].day / maxDisplayDay) * plotW;
+      ctx.lineTo(lastX, padTop + plotH);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+      ctx.fill();
+
+      // 2. 감염 인원 영역 채우기 (빨간색 반투명)
+      ctx.beginPath();
+      ctx.moveTo(padLeft, padTop + plotH);
+      history.forEach((pt, idx) => {
+        const x = padLeft + (pt.day / maxDisplayDay) * plotW;
+        const y = padTop + plotH - (pt.infected / TOTAL_STUDENTS) * plotH;
+        ctx.lineTo(x, y);
+      });
+      ctx.lineTo(lastX, padTop + plotH);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+      ctx.fill();
+
+      // 3. 회복 인원 실선 (초록)
+      ctx.beginPath();
+      history.forEach((pt, idx) => {
+        const x = padLeft + (pt.day / maxDisplayDay) * plotW;
+        const y = padTop + plotH - (pt.recovered / TOTAL_STUDENTS) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // 4. 감염 인원 실선 (빨강)
+      ctx.beginPath();
+      history.forEach((pt, idx) => {
+        const x = padLeft + (pt.day / maxDisplayDay) * plotW;
+        const y = padTop + plotH - (pt.infected / TOTAL_STUDENTS) * plotH;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // 현재 최신 지점 강조 점 찍기
+      const latest = history[history.length - 1];
+      const lx = padLeft + (latest.day / maxDisplayDay) * plotW;
+      const lyInf = padTop + plotH - (latest.infected / TOTAL_STUDENTS) * plotH;
+      const lyRec = padTop + plotH - (latest.recovered / TOTAL_STUDENTS) * plotH;
+
+      ctx.beginPath();
+      ctx.arc(lx, lyRec, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#10b981';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(lx, lyInf, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fill();
+    }
+
+    /**
+     * 상단 숫자 카드 업데이트
+     */
+    function updateStatsUI() {
+      const latestOff = simOff.history[simOff.history.length - 1];
+      const latestOn = simOn.history[simOn.history.length - 1];
+
+      uiStats.off.healthy.textContent = `${latestOff.healthy}명`;
+      uiStats.off.infected.textContent = `${latestOff.infected}명`;
+      uiStats.off.recovered.textContent = `${latestOff.recovered}명`;
+      uiStats.off.peak.textContent = `최대 동시 감염: ${simOff.peakInfected}명`;
+
+      uiStats.on.healthy.textContent = `${latestOn.healthy}명`;
+      uiStats.on.infected.textContent = `${latestOn.infected}명`;
+      uiStats.on.recovered.textContent = `${latestOn.recovered}명`;
+      uiStats.on.peak.textContent = `최대 동시 감염: ${simOn.peakInfected}명`;
+    }
+
+    /**
+     * 메인 애니메이션 루프
+     */
+    function animate() {
+      if (isRunning) {
+        frameCount++;
+        const isNewDay = frameCount % FRAMES_PER_DAY === 0;
+
+        if (isNewDay) {
+          currentDay++;
+          dayCounter.textContent = `${currentDay}일째`;
+        }
+
+        stepClassroom(simOff, canvasOff, isNewDay);
+        stepClassroom(simOn, canvasOn, isNewDay);
+
+        drawClassroom(ctxOff, canvasOff, simOff);
+        drawClassroom(ctxOn, canvasOn, simOn);
+
+        if (isNewDay) {
+          updateStatsUI();
+          drawChart(chartCtxOff, chartOff, simOff.history);
+          drawChart(chartCtxOn, chartOn, simOn.history);
+
+          // 두 교실 모두 감염자가 0명이 되면 자동 일시정지하여 결과 관찰 가능하게 함
+          const offInf = simOff.history[simOff.history.length - 1].infected;
+          const onInf = simOn.history[simOn.history.length - 1].infected;
+          if (offInf === 0 && onInf === 0) {
+            setRunningState(false, true);
+          }
+        }
+      }
+
+      animationId = requestAnimationFrame(animate);
+    }
+
+    /**
+     * 재생 / 일시정지 상태 전환
+     */
+    function setRunningState(running, isFinished = false) {
+      isRunning = running;
+      if (isRunning) {
+        toggleIcon.textContent = '⏸️';
+        toggleText.textContent = '일시정지';
+        toggleBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+        toggleBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+      } else {
+        toggleIcon.textContent = '▶️';
+        toggleText.textContent = isFinished ? '종료됨 (다시 재생)' : '계속 재생';
+        toggleBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+        toggleBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+      }
+    }
+
+    // 이벤트 리스너 등록
+    contactSlider.addEventListener('input', updateControlLabels);
+    maskSlider.addEventListener('input', updateControlLabels);
+    washSlider.addEventListener('input', updateControlLabels);
+
+    toggleBtn.addEventListener('click', () => {
+      setRunningState(!isRunning);
+    });
+
+    resetBtn.addEventListener('click', () => {
+      initSimulation();
+      setRunningState(true);
+    });
+
+    window.addEventListener('resize', resizeAllCanvases);
+
+    // 페이지 로드 완료 시 시뮬레이터 시작
+    window.onload = function () {
+      initSimulation();
+      animate();
+    };
+  </script>
+</body>
+</html>
